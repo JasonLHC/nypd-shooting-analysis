@@ -1,0 +1,164 @@
+---
+title: "NYPD Shooting Incident Data (Historic)"
+author: "Li Hsiang Chao"
+date: "2026-04-10"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  warning = FALSE,
+  message = FALSE
+)
+
+library(tidyverse)
+library(lubridate)
+```
+
+## Overview
+
+This report explores the **NYPD Shooting Incident Data (Historic)** dataset from NYC Open Data. The dataset contains records of shooting incidents in New York City from 2006 through the end of the previous completed calendar year. Each record includes information about the event, the time and location of occurrence, and demographic information related to victims and suspects. The dataset is archived and has been replaced by newer related datasets, but it remains useful for historical analysis.
+
+## Potential Bias
+
+### Data Collection Bias
+
+**Reporting Bias:** Incidents may be underreported in some precincts because of differences in community-police relations, reporting behavior, or administrative practices.
+
+**Changes in Data Practices:** Since the dataset spans many years, reporting standards, extraction methods, or review procedures may have changed over time.
+
+**Geographic Bias:** Areas with stronger surveillance coverage or a heavier police presence may have more complete incident records than areas with less monitoring.
+
+### Analytical Bias
+
+**Aggregation Bias:** Summarizing incidents by month or hour can hide short-term spikes, one-time events, or neighborhood-level variation.
+
+**Selection Bias:** This analysis focuses only on reported shooting incidents and does not include other forms of violence or broader measures of public safety.
+
+**Temporal Bias:** Historical patterns do not guarantee future patterns. Social conditions, policing practices, legislation, and community behavior can all change over time.
+
+## Load Data from the Web
+
+To make this document easy for anyone to knit, the data is loaded directly from the public NYC Open Data CSV endpoint.
+
+```{r load-data}
+data_url <- "https://data.cityofnewyork.us/api/views/833y-fsy8/rows.csv?accessType=DOWNLOAD"
+shootings <- read_csv(data_url)
+
+glimpse(shootings)
+```
+
+## Clean and Prepare Data
+
+```{r clean-data}
+shootings_clean <- shootings %>%
+  mutate(
+    OCCUR_DATE = mdy(OCCUR_DATE),
+    OCCUR_TIME = suppressWarnings(parse_date_time(
+      OCCUR_TIME,
+      orders = c("HM", "HMS", "IMp", "I:M p")
+    )),
+    hour = hour(OCCUR_TIME),
+    year_month = floor_date(OCCUR_DATE, unit = "month"),
+    PRECINCT = as.factor(PRECINCT),
+    Latitude = as.numeric(Latitude),
+    Longitude = as.numeric(Longitude)
+  )
+```
+
+## Scatter Plot of Incidents by Coordinates
+
+This scatter plot shows the geographic distribution of shooting incidents in New York City using longitude and latitude. Each point represents one incident. Areas with denser clusters of points may indicate locations where incidents were more concentrated.
+
+```{r scatter-plot}
+shootings_clean %>%
+  filter(!is.na(Longitude), !is.na(Latitude)) %>%
+  ggplot(aes(x = Longitude, y = Latitude)) +
+  geom_point(color = "blue", alpha = 0.35, size = 0.9) +
+  labs(
+    title = "Scatter Plot of Incidents by Coordinates",
+    x = "Longitude",
+    y = "Latitude"
+  ) +
+  theme_minimal()
+```
+
+The scatter plot highlights that incidents are not evenly distributed across the city. Instead, they appear to cluster in particular areas, suggesting spatial concentration in some neighborhoods.
+
+## Bar Plot of Precinct vs Number of Incidents
+
+This bar plot compares the total number of shooting incidents across precincts. Each bar represents one precinct, and its height shows the number of incidents recorded there.
+
+```{r precinct-barplot}
+precinct_counts <- shootings_clean %>%
+  filter(!is.na(PRECINCT)) %>%
+  count(PRECINCT, sort = TRUE)
+
+ggplot(precinct_counts, aes(x = reorder(PRECINCT, -n), y = n)) +
+  geom_col(fill = "red") +
+  labs(
+    title = "Bar Plot of Precinct vs Number of Incidents",
+    x = "Precinct",
+    y = "Number of Incidents"
+  ) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 90, hjust = 1))
+```
+
+This plot makes it easier to compare incident frequency across precincts and identify which areas are most affected. Notably, precinct 73 may appear to have the highest number of incidents, though reporting or surveillance differences could contribute to this pattern.
+
+## Line Plot of Number of Incidents Over Time
+
+This line plot shows how the number of shooting incidents changes over time when aggregated by month.
+
+```{r monthly-lineplot}
+monthly_counts <- shootings_clean %>%
+  filter(!is.na(year_month)) %>%
+  count(year_month)
+
+ggplot(monthly_counts, aes(x = year_month, y = n)) +
+  geom_line(color = "blue", linewidth = 1) +
+  labs(
+    title = "Line Plot of Number of Incidents Over Time",
+    x = "Month",
+    y = "Number of Incidents"
+  ) +
+  theme_minimal()
+```
+
+The chart tracks monthly changes in NYC shooting incidents and helps show long-term rises and falls over time. Although the pattern may appear cyclical, this should be interpreted carefully because assuming that past patterns will predict future trends can be misleading.
+
+## Number of Incidents by Time of Day
+
+This plot summarizes how incident frequency varies by hour of the day.
+
+```{r hourly-lineplot}
+hourly_counts <- shootings_clean %>%
+  filter(!is.na(hour)) %>%
+  count(hour)
+
+ggplot(hourly_counts, aes(x = hour, y = n)) +
+  geom_line(color = "blue", linewidth = 1) +
+  geom_point(color = "blue", size = 1.5) +
+  scale_x_continuous(breaks = 0:23) +
+  labs(
+    title = "Number of Incidents by Time of Day",
+    x = "Hour of Day",
+    y = "Number of Incidents"
+  ) +
+  theme_minimal()
+```
+
+The hourly pattern often shows fewer incidents during the morning and daytime hours, with more incidents during the evening and nighttime. This reveals a daily timing pattern in the data, though it should still be treated as descriptive rather than predictive.
+
+## Conclusion
+
+This analysis shows that NYC shooting incidents in the historic NYPD dataset vary across both place and time. The geographic scatter plot suggests that incidents are spatially concentrated rather than evenly spread across the city. The precinct bar plot shows that some precincts experience substantially more incidents than others. The monthly time series reveals changes over time, and the hourly plot suggests that incidents are more common during evening and nighttime hours.
+
+At the same time, these findings should be interpreted with caution. Reporting bias, changing data practices, and aggregation choices can all shape what appears in the visualizations. As a result, this report is best understood as a descriptive exploration of historical shooting patterns rather than a basis for strong causal or predictive claims.
+
+## References
+
+- NYC Open Data. *ARCHIVED_NYPD Shooting Incident Data (Historic).*
+- Data source URL: `https://data.cityofnewyork.us/api/views/833y-fsy8/rows.csv?accessType=DOWNLOAD`
